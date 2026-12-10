@@ -16,7 +16,7 @@ method=$(deploymentMethod "$moduleName" "$projectFile")
 printf "$(date) Compiling %s in %s with JVM [%s]\n" "$moduleName$gitStatus" "$modulePath" "$javaHome"
 dir=$(pwd)
 cd "$modulePath" || return
-export JAVA_HOME="$javaHome" ; mvn -q clean install -D skipTests
+export JAVA_HOME="$javaHome" ; mvn -q clean install -D maven.test.skip -D checkstyle.skip
 
 if [[ "$method" == "DOCKER" ]]; then
   dockerImage=$(jq -r '.launchDescriptor.dockerImage' "$modulePath/target/ModuleDescriptor.json")
