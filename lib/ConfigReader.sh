@@ -117,15 +117,15 @@ permissions() {
 }
 
 users() {
-  jq '.tenants[].users[].user' "$1"
+  jq '.tenants[0].users[].user' "$1"
 }
 
 credentials() {
-  jq '.tenants[].users[].credentials' "$1"
+  jq '.tenants[0].users[].credentials' "$1"
 }
 
 tenants() {
-  jq '.tenants[].tenant' "$1"
+  jq '.tenants[0].tenant' "$1"
 }
 
 ## Will assemble a deployment descriptor with provided module name and id
