@@ -116,16 +116,12 @@ permissions() {
   moduleConfig "$1" "$2" | jq -r '.permissions[]'
 }
 
-users() {
-  jq '.tenants[0].users[].user' "$1"
-}
-
 credentials() {
   jq '.tenants[0].users[].credentials' "$1"
 }
 
-tenants() {
-  jq '.tenants[0].tenant' "$1"
+tenantConfigs() {
+  jq -ce '.tenants | arrays | select(length > 0) | .[]' "$1"
 }
 
 ## Will assemble a deployment descriptor with provided module name and id
