@@ -7,12 +7,176 @@
     "description": {
       "type": "string",
       "description": "Describes the FOLIO project"
+    },
+    "basicModules": {
+      "description": "List of modules needed for basics like access control.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the required module"
+          }
+        }
+      }
+    },
+    "selectedModules": {
+      "description": "List of optional modules providing desired functionality for the installation.",
+      "type": "array",
+      "item": {
+        "type": "object",
+        "name": {
+          "type": "string",
+          "description": "The name of the desired module."
+        }
+      }
+    },
+    "sourceDirectory": {
+      "type": "string",
+      "description": "Path to the location of the source code (git checkouts) of modules, ie. '~/folio-modules'"
+    },
+    "alternativeDirectories": {
+      "type": "array",
+      "description": "Declaration of alternative source directories where the checkouts of specific modules might reside instead.",
+      "items": {
+        "type": "object",
+        "description": "Alternative modules directory with a symbol to use as short-hand for given selected modules.",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "A token that can be referenced to declare the root directory where to find the source of a module"
+          },
+          "directory": {
+            "type": "string",
+            "description": "The file system directory that the symbol represents"
+          }
+        }
+      }
+    },
+    "jvms": {
+      "type": "array",
+      "description": "Supported JVMs that can be declared as the version to use for individual modules",
+      "items": {
+        "type": "object",
+        "description": "A symbol to be referenced by individual module configurations, and the JVM path that the symbol represents",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "A symbol to be used by module configurations to refer to the required JVM"
+          },
+          "home": {
+            "type": "string",
+            "description": "The system path to the JVM (JAVA HOME)"
+          }
+        }
+      }
+    },
+    "moduleConfigs": {
+      "type": "array",
+      "description": "List of module configurations",
+      "items": {
+        "type": "object",
+        "description": "Deployment configuration for a module",
+        "properties":{
+          "name": {
+            "type": "string",
+            "description": "The name of the module. Is matched against the names in basic and selectedModules"
+          },
+          "requiredBy": {
+            "type": "array",
+            "description": "Optional and informational only. List of dependent modules",
+            "items": {
+              "type": "string",
+              "description": "Name (uncontrolled) of a dependent module"
+            }
+          },
+          "deployment": {
+            "type": "object",
+            "description": "Deployment instructions",
+            "properties": {
+              "method": {
+                "type": "string",
+                "description": "Either DD (for deployment descriptor) or DOCKER"
+              },
+              "env": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description":  "A shorthand token for a predefined set of env vars"
+                  },
+                  {
+                    "type": "array",
+                    "description":  "A set of environment variables",
+                    "items": {
+                      "type": "object",
+                      "description": "An env var",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Name of env var"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "integer"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              "jvm": {
+                "type": "string",
+                "description": "Symbol (token) referencing JVM defined elsewhere"
+              },
+              "xmsXms": {
+                "type": "string",
+                "description": "JVM memory settings"
+              },
+              "pathToJar": {
+                "type": "string",
+                "description": "Directory of the JAR relative to the root of the module"
+              }
+            }
+
+          },
+          "install": {
+            "type": "string",
+            "description": "Optional. Request parameters to provide on module install"
+          },
+          "permissions": {
+            "type": "array",
+            "description": "List of permissions to assign to the user for using the module",
+            "items": {
+              "type": "string",
+              "description": "The name of a permission"
+            }
+          }
+        }
+
+      }
+    },
+    "tenants": {
+
+    },
+    "users": {
+
+    },
+    "envVars": {
+
     }
   },
   "required": [
     "description",
     "basicModules",
     "selectedModules",
+    "sourceDirectory",
     "tenants",
     "users",
     "checkoutRoots",
