@@ -1,5 +1,5 @@
-# Installs all selected modules. User diku_admin is created once basic user infrastructure is in place,
-#so that permissions can be assigned to diku_admin during subsequent module installations.
+# Installs all selected modules for the first configured tenant.
+# The first user bootstraps permissions once the basic user modules are in place.
 here=${0%/*}
 projectFile=$1
 if [[ -z "$projectFile" ]]; then
@@ -15,6 +15,29 @@ started=$(date)
 # Import jq functions for retrieving installation instructions from the passed-in configuration file
 source "$here/lib/ConfigReader.sh"
 source "$here/lib/Utils.sh"
+
+# Read the first tenant and its bootstrap user before making any Okapi requests.
+if ! tenant=$(tenants "$projectFile") ||
+   ! tenantId=$(jq -er '.id | strings | select(length > 0)' <<< "$tenant"); then
+  printf 'Missing or invalid tenants[0].tenant.id in %s.\n' "$projectFile" >&2
+  exit 1
+fi
+if ! bootstrapUser=$(jq -ce '.tenants[0].users[0].user | objects' "$projectFile") ||
+   ! userId=$(jq -er '.id | strings | select(length > 0)' <<< "$bootstrapUser") ||
+   ! username=$(jq -er '.username | strings | select(length > 0)' <<< "$bootstrapUser"); then
+  printf 'Missing or invalid id or username in tenants[0].users[0].user in %s.\n' "$projectFile" >&2
+  exit 1
+fi
+if ! bootstrapCredentials=$(jq -ce --arg userId "$userId" '
+  .tenants[0].users[0].credentials
+  | select(.userId == $userId and (.password | type == "string" and length > 0))
+' "$projectFile"); then
+  printf 'Expected a password and matching userId in tenants[0].users[0].credentials in %s.\n' "$projectFile" >&2
+  exit 1
+fi
+tenantPathId=$(jq -nr --arg id "$tenantId" '$id | @uri')
+tenantUrl="http://localhost:9130/_/proxy/tenants/$tenantPathId"
+tenantHeader="X-Okapi-Tenant: $tenantId"
 
 # Functions for: Error reporting, manipulation of descriptors, registration and deployment.
 
@@ -97,9 +120,8 @@ function registerAndDeploy() {
 
 ## Basic user infrastructure to be able to create a user with credentials and permissions
 ### Create tenant
-tenants=$(tenants "$projectFile")
-printf "Create tenant %s" "$tenants"
-report "$(curl -s -w "$format" -H "Content-type: application/json" -d "$tenants" http://localhost:9130/_/proxy/tenants)"
+printf "Create tenant %s" "$tenantId"
+report "$(curl -s -w "$format" -H "Content-type: application/json" -d "$tenant" http://localhost:9130/_/proxy/tenants)"
 ### Deploy fake APIs, if any
 if [[ "null" != "$(jq -r '.fakeApis.provides' "$projectFile")" ]]; then
   pathToFaker="$here/lib/api-faker"
@@ -113,8 +135,8 @@ if [[ "null" != "$(jq -r '.fakeApis.provides' "$projectFile")" ]]; then
   deploymentDescriptor=$(jq --arg jarPath "$pathToFaker/target" -r '(.descriptor.exec)="java -Dport=%p -DlogLevel=INFO -jar "+$jarPath+"/mod-fake-fat.jar"' "$pathToFaker/descriptors/DeploymentDescriptor.json")
   printf "Deploy stub."
   report "$(curl -s -w "$format" -H "Content-type: application/json" -d "$deploymentDescriptor" http://localhost:9130/_/discovery/modules)"
-  printf "Enable faker for diku."
-  report "$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "mod-fake-1.0.0"}' http://localhost:9130/_/proxy/tenants/diku/modules)"
+  printf "Enable faker for %s. " "$tenantId"
+  report "$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "mod-fake-1.0.0"}' "$tenantUrl/modules")"
 fi
 ### Install basic modules
 basicModules=$(jq -r '.basicModules[] | .name' "$projectFile")
@@ -123,37 +145,38 @@ for name in $basicModules; do
   if [[ "$name" != "mod-authtoken" && "$name" != "mod-users-bl" ]]; then  # Activation deferred until permissions are bootstrapped.
     moduleId=$(moduleDescriptorId "$name" "$projectFile")
     printf "Install  - %-40s" "$moduleId"
-    report "$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "'"$moduleId"'"}' http://localhost:9130/_/proxy/tenants/diku/modules)"
+    report "$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "'"$moduleId"'"}' "$tenantUrl/modules")"
   fi
 done
 ### Create a user with credentials and initial permissions
-users=$(users "$projectFile")
 printf "***********************\n"
-printf "Create user diku_admin. "
-report "$(curl -s -w "$format" -H "X-Okapi-Tenant: diku" -H "Content-type: application/json" -d "$users" http://localhost:9130/users)"
-credentials=$(credentials "$projectFile")
-printf "Give diku_admin credentials. "
-report "$(curl -s -w "$format" -H "X-Okapi-Tenant: diku" -H "Content-type: application/json" -d "$credentials" http://localhost:9130/authn/credentials)"
-printf "Give diku_admin initial permissions.\n"
-PU_ID=$(curl -s -H "X-Okapi-Tenant: diku" -H "Content-type: application/json" -d '{
-    "userId" : "1ad737b0-d847-11e6-bf26-cec0c932ce01",
-    "permissions" : ["perms.all", "login.all", "users.all", "configuration.all", "perms.users.item.post"]}' http://localhost:9130/perms/users | jq -r '.id')
-if [[ "$PU_ID" == "null" ]]; then
-  printf "Error: There was a problem giving diku_admin initial permissions."
-  logError "There was a problem giving diku_admin initial permissions."
+printf "Create user %s. " "$username"
+report "$(curl -s -w "$format" -H "$tenantHeader" -H "Content-type: application/json" -d "$bootstrapUser" http://localhost:9130/users)"
+printf "Give %s credentials. " "$username"
+report "$(curl -s -w "$format" -H "$tenantHeader" -H "Content-type: application/json" -d "$bootstrapCredentials" http://localhost:9130/authn/credentials)"
+printf "Give %s initial permissions.\n" "$username"
+initialPermissions=$(jq -n --arg userId "$userId" '{
+  userId: $userId,
+  permissions: ["perms.all", "login.all", "users.all", "configuration.all", "perms.users.item.post"]
+}')
+PU_ID=$(curl -s -H "$tenantHeader" -H "Content-type: application/json" -d "$initialPermissions" http://localhost:9130/perms/users | jq -r '.id')
+if [[ -z "$PU_ID" || "$PU_ID" == "null" ]]; then
+  printf "Error: There was a problem giving %s initial permissions.\n" "$username"
+  logError "There was a problem giving $username initial permissions."
 else
   printf "***********************\n"
   authId=$(moduleDescriptorId "mod-authtoken" "$projectFile")
-  printf "Assign mod-authtoken to DIKU. "
-  report "$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "'"$authId"'"}' http://localhost:9130/_/proxy/tenants/diku/modules)"
+  printf "Assign mod-authtoken to %s. " "$tenantId"
+  report "$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "'"$authId"'"}' "$tenantUrl/modules")"
   usersId=$(moduleDescriptorId "mod-users-bl" "$projectFile" )
-  printf "Assign mod-users-bl to DIKU. "
-  report "$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "'"$usersId"'"}' http://localhost:9130/_/proxy/tenants/diku/modules)"
+  printf "Assign mod-users-bl to %s. " "$tenantId"
+  report "$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "'"$usersId"'"}' "$tenantUrl/modules")"
   printf "***********************\n"
 fi
 
 
-TOKEN=$(curl -s -X POST -D - -H "Content-type: application/json" -H "X-Okapi-Tenant: diku"  -d "{ \"username\": \"diku_admin\", \"password\": \"admin\"}" "http://localhost:9130/authn/login" | grep x-okapi-token | tr -d '\r' | cut -d " " -f2)
+loginPayload=$(jq --arg username "$username" '{username: $username, password}' <<< "$bootstrapCredentials")
+TOKEN=$(curl -s -X POST -D - -H "Content-type: application/json" -H "$tenantHeader" -d "$loginPayload" "http://localhost:9130/authn/login" | grep -i '^x-okapi-token:' | tr -d '\r' | cut -d " " -f2)
 
 ## Install selected (=optional) modules
 selectedModules=$(jq -r '.selectedModules[] | select(.name != null) | .name' "$projectFile")
@@ -164,18 +187,18 @@ for name in $selectedModules; do
   if [[ -n "$tenantParams" ]]; then
     # Has tenant init parameters - send to 'install' end-point
     printf "Install  - %s with parameters %s (%s)" "$name" "$tenantParams" "$(javaMem "$moduleName" "$projectFile")"
-    report "$(curl -s -w "$format" -H "Content-type: application/json" -d '[{"id": "'"$moduleId"'", "action": "enable"}]' http://localhost:9130/_/proxy/tenants/diku/install?tenantParameters="$tenantParams")"
+    respAssign="$(curl -s -w "$format" -H "Content-type: application/json" -d '[{"id": "'"$moduleId"'", "action": "enable"}]' "$tenantUrl/install?tenantParameters=$tenantParams")"
   else
     printf "Assign   - %-40s (%s)" "$name" "$(javaMem "$moduleName" "$projectFile")"
-    respAssign="$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "'"$moduleId"'", "action": "enable"}' http://localhost:9130/_/proxy/tenants/diku/modules)"
-    report "$respAssign"
+    respAssign="$(curl -s -w "$format" -H "Content-type: application/json" -d '{"id": "'"$moduleId"'", "action": "enable"}' "$tenantUrl/modules")"
   fi
+  report "$respAssign"
   status=$(statusCode "$respAssign")
-  if [[ " 200 201 " == *"$status"* ]]; then
+  if [[ "$status" == "200" || "$status" == "201" ]]; then
     userPermissions=$(permissions "$name" "$projectFile")
     for permission in $userPermissions; do
       printf " - Permit %s. " "$permission"
-      report "$(curl -s -w "$format" -H "X-Okapi-Token: $TOKEN" -H "X-Okapi-Tenant: diku" -H "Content-type: application/json" \
+      report "$(curl -s -w "$format" -H "X-Okapi-Token: $TOKEN" -H "$tenantHeader" -H "Content-type: application/json" \
         -d '{"permissionName": "'"$permission"'"}' http://localhost:9130/perms/users/"$PU_ID"/permissions)"
     done
   else
@@ -188,8 +211,8 @@ done
 ## Report results
 
 printf "\n\nInstallation of a FOLIO using %s finished\n\n" "$projectFile"
-printf "\nInstalled modules, diku:\n"
-curl -s http://localhost:9130/_/proxy/tenants/diku/modules | jq -r '.[].id'
+printf "\nInstalled modules for %s\n" "$tenantId"
+curl -s "$tenantUrl/modules" | jq -r '.[].id'
 ## Report any errors
 if [ "${#Errors[@]}" == "0" ]; then
   printf "\n\nThe installation of [%s] completed!\n\n" "$projectFile"
