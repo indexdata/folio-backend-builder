@@ -1,4 +1,5 @@
 {
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://folio.org/folio.instance.json",
   "title": "FOLIO instance configuration",
   "description": "Configuration of a FOLIO instance",
@@ -17,20 +18,66 @@
           "name": {
             "type": "string",
             "description": "The name of the required module"
+          },
+          "sourceDirectory": {
+            "type": "string",
+            "description": "Optional, the symbol of an alternative source directory for this module"
           }
-        }
+        },
+        "required": [
+          "name"
+        ]
       }
     },
     "selectedModules": {
       "description": "List of optional modules providing desired functionality for the installation.",
       "type": "array",
-      "item": {
+      "items": {
         "type": "object",
-        "name": {
-          "type": "string",
-          "description": "The name of the desired module."
-        }
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the desired module."
+          },
+          "sourceDirectory": {
+            "type": "string",
+            "description": "Optional, the symbol of an alternative source directory for this module"
+          }
+        },
+        "required": [
+          "name"
+        ]
       }
+    },
+    "fakeApis": {
+      "type": "object",
+      "description": "Configuration for interfaces provided by the fake module",
+      "properties": {
+        "provides": {
+          "type": "array",
+          "description": "Interfaces provided by the fake module",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Interface identifier"
+              },
+              "version": {
+                "type": "string",
+                "description": "Interface version"
+              }
+            },
+            "required": [
+              "id",
+              "version"
+            ]
+          }
+        }
+      },
+      "required": [
+        "provides"
+      ]
     },
     "sourceDirectory": {
       "type": "string",
@@ -51,7 +98,11 @@
             "type": "string",
             "description": "The file system directory that the symbol represents"
           }
-        }
+        },
+        "required": [
+          "symbol",
+          "directory"
+        ]
       }
     },
     "jvms": {
@@ -69,7 +120,11 @@
             "type": "string",
             "description": "The system path to the JVM (JAVA HOME)"
           }
-        }
+        },
+        "required": [
+          "symbol",
+          "home"
+        ]
       }
     },
     "moduleConfigs": {
@@ -123,6 +178,9 @@
                             },
                             {
                               "type": "integer"
+                            },
+                            {
+                              "type": "boolean"
                             }
                           ]
                         }
@@ -135,7 +193,7 @@
                 "type": "string",
                 "description": "Symbol (token) referencing JVM defined elsewhere"
               },
-              "xmsXms": {
+              "xmsXmx": {
                 "type": "string",
                 "description": "JVM memory settings"
               },
@@ -147,8 +205,16 @@
 
           },
           "install": {
-            "type": "string",
-            "description": "Optional. Request parameters to provide on module install"
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Optional. Simple request parameter to provide on module install"
+              },
+              {
+                "type": "object",
+                "description": "Optional. Less simple request parameters to provide on module install"
+              }
+            ]
           },
           "permissions": {
             "type": "array",
@@ -163,13 +229,148 @@
       }
     },
     "tenants": {
-
-    },
-    "users": {
-
+      "type": "array",
+      "description": "List of one or more tenants, with one or more users",
+      "items": {
+        "type": "object",
+        "description": "Tenant to install with one or more users",
+        "properties": {
+          "tenant": {
+            "type": "object",
+            "description": "Tenant information",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Tenant identifier"
+              },
+              "name": {
+                "type": "string",
+                "description": "Tenant name"
+              },
+              "description": {
+                "type": "string",
+                "description": "Tenant description"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description"
+            ]
+          },
+          "users": {
+            "type": "array",
+            "description": "One or more users to create for the tenant",
+            "items": {
+              "type": "object",
+              "description": "A user to create, with credentials",
+              "properties": {
+                "user": {
+                  "type": "object",
+                  "description": "User information",
+                  "properties" : {
+                    "username": {
+                      "type": "string",
+                      "description": "Login name of the user"
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "Unique ID (uuid) for the user"
+                    },
+                    "active": {
+                      "type": "boolean",
+                      "description": "Flag, is user active?"
+                    },
+                    "proxyFor": {
+                      "type": "array"
+                    },
+                    "personal": {
+                      "type": "object",
+                      "description": "Personal information about user",
+                      "properties": {
+                        "lastName": {
+                          "type": "string",
+                          "description": "Last name of the user"
+                        },
+                        "firstName": {
+                          "type": "string",
+                          "description": "First name of the user"
+                        },
+                        "email": {
+                          "type": "string",
+                          "description": "Email address of the user"
+                        },
+                        "addresses": {
+                          "type": "array",
+                          "description": "Addresses of the user"
+                        }
+                      }
+                    }
+                  }
+                },
+                "credentials" : {
+                  "type": "object",
+                  "description": "Credentials of a user",
+                  "properties" : {
+                    "userId": {
+                      "type": "string",
+                      "description": "The unique ID (uuid) of a user"
+                    },
+                    "password": {
+                      "type": "string",
+                      "description": "Password for the user with the give ID"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "envVars": {
-
+      "type": "array",
+      "description": "Groups of env vars, with identifying symbol for each group",
+      "items": {
+        "type": "object",
+        "description": "A group of env vars, tagged with a symbol",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "description": "A shorthand to be used for referencing the group of env vars"
+          },
+          "env": {
+            "type": "array",
+            "description": "A set of env vars.",
+            "items": {
+              "type": "object",
+              "description": "An environment variable",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Name of env var"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "String value of env var"
+                    },
+                    {
+                      "type": "integer",
+                      "description": "Numeric value of env var"
+                    },
+                    {
+                      "type": "boolean",
+                      "description": "True or false value env var"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "required": [
@@ -178,8 +379,6 @@
     "selectedModules",
     "sourceDirectory",
     "tenants",
-    "users",
-    "checkoutRoots",
     "jvms",
     "moduleConfigs"]
 }
