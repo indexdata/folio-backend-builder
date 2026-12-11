@@ -2,8 +2,16 @@ selectedModules() {
   jq -r '.selectedModules[]' "$1"
 }
 
+selectedModulesNames() {
+  jq -r '.selectedModules[] | .name' "$1"
+}
+
 basicModules() {
   jq -r '.basicModules[]' "$1"
+}
+
+basicModulesNames() {
+  jq -r '.basicModules[] | .name' "$1"
 }
 
 moduleConfigs() {

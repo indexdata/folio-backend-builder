@@ -231,6 +231,7 @@
     "tenants": {
       "type": "array",
       "description": "List of one or more tenants, with one or more users",
+      "minItems": 1,
       "items": {
         "type": "object",
         "description": "Tenant to install with one or more users",
@@ -261,6 +262,7 @@
           "users": {
             "type": "array",
             "description": "One or more users to create for the tenant",
+            "minItems": 1,
             "items": {
               "type": "object",
               "description": "A user to create, with credentials",
@@ -306,7 +308,13 @@
                         }
                       }
                     }
-                  }
+                  },
+                  "required": [
+                    "username",
+                    "id",
+                    "active",
+                    "personal"
+                  ]
                 },
                 "credentials" : {
                   "type": "object",
@@ -320,7 +328,11 @@
                       "type": "string",
                       "description": "Password for the user with the give ID"
                     }
-                  }
+                  },
+                  "required": [
+                    "userId",
+                    "password"
+                  ]
                 }
               }
             }

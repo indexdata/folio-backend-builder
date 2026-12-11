@@ -17,35 +17,7 @@ source "$here/lib/ConfigReader.sh"
 source "$here/lib/Utils.sh"
 
 # Validate all tenant configurations before making any Okapi requests.
-if ! configuredTenants=$(tenantConfigs "$projectFile"); then
-  printf 'Expected a nonempty tenants array in %s.\n' "$projectFile" >&2
-  exit 1
-fi
-declare -A tenantIds
-tenantIndex=0
-while IFS= read -r tenantConfig; do
-  if ! tenantId=$(jq -er '
-    def nonempty_string: type == "string" and length > 0;
-    .users[0] as $admin
-    | select(
-        (.tenant.id | nonempty_string and (test("[\\r\\n]") | not)) and
-        ($admin.user.id | nonempty_string) and
-        ($admin.user.username | nonempty_string) and
-        ($admin.credentials.password | nonempty_string) and
-        ($admin.credentials.userId == $admin.user.id)
-      )
-    | .tenant.id
-  ' <<< "$tenantConfig"); then
-    printf 'Expected a tenant ID, bootstrap username and password, and matching user and credentials IDs in tenants[%s] of %s.\n' "$tenantIndex" "$projectFile" >&2
-    exit 1
-  fi
-  if [[ -n "${tenantIds[$tenantId]}" ]]; then
-    printf 'Duplicate tenant ID %s in %s.\n' "$tenantId" "$projectFile" >&2
-    exit 1
-  fi
-  tenantIds[$tenantId]=1
-  ((tenantIndex += 1))
-done <<< "$configuredTenants"
+configuredTenants=$(tenantConfigs "$projectFile")
 
 # Functions for: Error reporting, manipulation of descriptors, registration and deployment.
 
@@ -148,8 +120,8 @@ function deployFaker() {
   report "$(curl -s -w "$format" -H "Content-type: application/json" -d "$deploymentDescriptor" http://localhost:9130/_/discovery/modules)"
 }
 
-basicModules=$(jq -r '.basicModules[] | .name' "$projectFile")
-selectedModules=$(jq -r '.selectedModules[] | select(.name != null) | .name' "$projectFile")
+basicModules=$(basicModulesNames "$projectFile")
+selectedModules=$(selectedModulesNames "$projectFile")
 provides=$(jq -r '.fakeApis.provides' "$projectFile")
 fakerDeployment=pending
 
